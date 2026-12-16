@@ -18,20 +18,24 @@ export async function GET(req: Request) {
   }
   const results: Record<string, unknown>[] = [];
   const photo = await loadInputImage("https://upload.wikimedia.org/wikipedia/commons/thumb/f/fb/Toyota_Hilux_FX_2024_%282%29.jpg/960px-Toyota_Hilux_FX_2024_%282%29.jpg");
+  const seed = Math.floor(Math.random() * 1e9);
+  const cases = [
+    { name: "text", edit: false, prompt: "Professional studio photograph of a modern double-cab pickup truck in satin dark green paint, three-quarter front view, clean grey background." },
+    { name: "edit", edit: true, prompt: "Change the paint colour of this pickup truck to satin dark green. Keep the body shape, wheels, lights and camera angle the same. Professional automotive photo." },
+  ];
   for (const p of providerChain()) {
-    const t0 = Date.now();
-    try {
-      const edit = p.supportsEdit && photo;
-      const out = await p.generate({
-        prompt: edit ? "Repaint this pickup truck in satin matte dark green, keep everything else identical, studio photo." : "Studio photograph of a modern pickup truck in satin matte dark green, three-quarter front view.",
-        images: edit ? [photo!] : [], width: 768, height: 432, seed: 42,
-      });
-      const meta = await sharp(out.data).metadata();
-      results.push({ provider: p.id, model: p.model, mode: edit ? "edit" : "text", ok: true, ms: Date.now() - t0, width: meta.width, height: meta.height, bytes: out.data.length });
-    } catch (e) {
-      results.push({ provider: p.id, ok: false, ms: Date.now() - t0, error: e instanceof Error ? e.message : String(e), detail: (e as { detail?: string }).detail });
+    for (const c of cases) {
+      if (c.edit && (!p.supportsEdit || !photo)) continue;
+      const t0 = Date.now();
+      try {
+        const out = await p.generate({ prompt: c.prompt, images: c.edit ? [photo!] : [], width: 768, height: 432, seed });
+        const thumb = await sharp(out.data).resize(320).jpeg({ quality: 70 }).toBuffer();
+        results.push({ provider: p.id, case: c.name, ok: true, ms: Date.now() - t0, bytes: out.data.length, thumb: thumb.toString("base64") });
+      } catch (e) {
+        results.push({ provider: p.id, case: c.name, ok: false, ms: Date.now() - t0, error: e instanceof Error ? e.message : String(e), detail: (e as { detail?: string }).detail });
+      }
     }
   }
   const sf = await findVehicle3D("Toyota", "Hilux Revo Rocco", 2024);
-  return Response.json({ inputPhoto: Boolean(photo), results, sketchfab: sf ? { name: sf.name, author: sf.author, license: sf.license } : null });
+  return Response.json({ inputPhoto: Boolean(photo), seed, results, sketchfab: sf ? { name: sf.name, author: sf.author, license: sf.license } : null });
 }
