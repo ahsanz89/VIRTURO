@@ -16,6 +16,21 @@ export async function GET(req: Request) {
   if (expected.length < 24 || given.length !== expected.length || !timingSafeEqual(Buffer.from(given), Buffer.from(expected))) {
     return new Response("Not found", { status: 404 });
   }
+  const sp = new URL(req.url).searchParams;
+  if (sp.get("raw")) {
+    // Direct Workers AI probe: ?raw=1&model=...&prompt=...&w=&h=&json=1
+    const model = sp.get("model") ?? "@cf/black-forest-labs/flux-2-klein-4b";
+    const prompt = sp.get("prompt") ?? "a red apple on a wooden table";
+    const w = sp.get("w") ?? "1024", h = sp.get("h") ?? "1024";
+    const url = `https://api.cloudflare.com/client/v4/accounts/${process.env.CF_ACCOUNT_ID}/ai/run/${model}`;
+    let body: BodyInit; const headers: Record<string, string> = { authorization: `Bearer ${process.env.CF_API_TOKEN}` };
+    if (sp.get("json")) { body = JSON.stringify({ prompt, steps: 4 }); headers["content-type"] = "application/json"; }
+    else { const f = new FormData(); f.append("prompt", prompt); f.append("width", w); f.append("height", h); body = f; }
+    const t0 = Date.now();
+    const r = await fetch(url, { method: "POST", headers, body });
+    const text = await r.text();
+    return Response.json({ status: r.status, ms: Date.now() - t0, body: text.length > 600 ? text.slice(0, 200) + `… (${text.length} chars)` : text });
+  }
   const results: Record<string, unknown>[] = [];
   const photo = await loadInputImage("https://upload.wikimedia.org/wikipedia/commons/thumb/f/fb/Toyota_Hilux_FX_2024_%282%29.jpg/960px-Toyota_Hilux_FX_2024_%282%29.jpg");
   const seed = Math.floor(Math.random() * 1e9);
