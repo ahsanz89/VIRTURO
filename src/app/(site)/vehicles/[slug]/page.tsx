@@ -13,6 +13,8 @@ import { VehicleCard } from "@/components/vehicle/vehicle-card";
 import { Viewer3DLazy } from "@/components/vehicle/viewer-3d-lazy";
 import { SaveVehicleButton } from "@/components/vehicle/save-vehicle-button";
 import type { CapabilityLevel } from "@/lib/types";
+import { SpinViewer } from "@/components/vehicle/spin-viewer";
+import { imaginKey, imaginParams, imaginPremiumSpin } from "@/lib/assets/imagin";
 
 type Params = Promise<{ slug: string }>;
 
@@ -46,6 +48,7 @@ export default async function VehiclePage({ params }: { params: Params }) {
     }
   }
   const cap = CAPABILITY[v.capability];
+  const spin = imaginKey() && v.manufacturerSlug !== "virturo-studio" ? imaginParams(v.manufacturer.name, v.model, v.year) : null;
   const kind = imageKind(v);
   const name = `${v.manufacturer.name} ${v.model}`;
   const credits = v.assets.filter((a) => a.license.requiresAttribution || a.author);
@@ -64,6 +67,8 @@ export default async function VehiclePage({ params }: { params: Params }) {
         <div className="space-y-4">
           {v.model3d ? (
             <Viewer3DLazy url={v.model3d.url} paintable={v.model3d.paintableMaterials ?? []} title={name} className="aspect-[16/10] w-full" />
+          ) : spin ? (
+            <SpinViewer params={spin} premium={imaginPremiumSpin()} title={name} className="aspect-[16/9] w-full" />
           ) : (
             <div className="relative overflow-hidden rounded-[var(--radius-card)] border border-white/10">
               <VehicleImage vehicle={v} className="aspect-[16/9] w-full" priority sizes="(max-width: 1024px) 100vw, 60vw" />
@@ -71,24 +76,17 @@ export default async function VehiclePage({ params }: { params: Params }) {
             </div>
           )}
           <div className="flex flex-wrap items-center gap-2 text-xs text-mist">
-            {v.model3d ? <OutputTypeBadge type="interactive-3d" /> : <Badge><Images className="size-3" />{cap.label}</Badge>}
-            <span>{cap.body}</span>
+            {v.model3d ? <OutputTypeBadge type="interactive-3d" /> : spin ? <Badge tone="signal">360° real-model view</Badge> : <Badge><Images className="size-3" />{cap.label}</Badge>}
+            <span>{spin ? "Studio renders of the real production model from every angle (IMAGIN.studio)." : cap.body}</span>
           </div>
-          {!v.model3d && (
-            <div className="grid grid-cols-3 gap-3" aria-label="Available views">
-              {(["front-3q", "side", "interior"] as const).map((angle) => {
-                const asset = v.assets.find((a) => a.angle === angle);
-                return (
-                  <div key={angle} className="relative overflow-hidden rounded-xl border border-white/8 bg-graphite/50">
-                    {asset ? <VehicleImage vehicle={{ ...v, assets: [asset] }} className="aspect-[16/10]" /> : (
-                      <div className="grid aspect-[16/10] place-items-center p-2 text-center text-[11px] text-mist">
-                        {angle === "side" ? <VehicleImage vehicle={v} className="absolute inset-0" /> : <>No licensed {angle === "interior" ? "interior" : "front ¾"} image yet</>}
-                      </div>
-                    )}
-                    <span className="absolute bottom-1.5 start-1.5 rounded-full bg-black/55 px-2 py-0.5 text-[10px] capitalize text-titanium">{angle.replace("-3q", " ¾")}</span>
-                  </div>
-                );
-              })}
+          {!v.model3d && v.assets.length > 1 && (
+            <div className="grid grid-cols-3 gap-3" aria-label="More photos">
+              {v.assets.slice(1, 4).map((a) => (
+                <a key={a.id} href={a.sourceUrl ?? a.url} target="_blank" rel="noreferrer" className="relative overflow-hidden rounded-xl border border-white/8 bg-graphite/50">
+                  <VehicleImage vehicle={{ ...v, assets: [a] }} className="aspect-[16/10]" />
+                  {a.angle && <span className="absolute bottom-1.5 start-1.5 rounded-full bg-black/60 px-2 py-0.5 text-[10px] capitalize text-titanium">{a.angle.replace("-3q", " ¾")}</span>}
+                </a>
+              ))}
             </div>
           )}
         </div>

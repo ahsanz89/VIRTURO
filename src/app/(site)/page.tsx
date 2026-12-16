@@ -1,7 +1,8 @@
 import Link from "next/link";
+import Image from "next/image";
 import { ArrowRight, Box, Images, Layers, MessageSquareText, Palette, Sparkles, Wand2 } from "lucide-react";
 import { getI18n } from "@/lib/i18n/server";
-import { listCategories, listVehicles } from "@/lib/catalog";
+import { getVehicle, listCategories, listVehicles } from "@/lib/catalog";
 import { listPublicDesigns } from "@/lib/designs";
 import { ButtonLink } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -14,11 +15,17 @@ import { CATEGORY_ICONS } from "@/components/vehicle/category-icons";
 
 export default async function HomePage() {
   const { m } = await getI18n();
-  const [featured, categories, community] = await Promise.all([
+  const [featured, categories, community, all, hilux] = await Promise.all([
     listVehicles({ sort: "featured", limit: 8 }),
     listCategories(),
     listPublicDesigns(6).catch(() => []),
+    listVehicles({ limit: 200 }),
+    getVehicle("toyota-hilux-revo-rocco-2024"),
   ]);
+  const photo = (v: { assets: { kind: string; url: string; author?: string; license: { label: string }; angle?: string }[] } | null | undefined) =>
+    v?.assets.find((a) => a.kind === "photo" && a.angle !== "interior") ?? null;
+  const heroPhoto = photo(hilux);
+  const withPhotos = all.filter((v) => photo(v));
 
   return (
     <>
@@ -44,6 +51,23 @@ export default async function HomePage() {
           </div>
 
           <div className="relative animate-rise [animation-delay:120ms]">
+            {heroPhoto && hilux ? (
+              <div className="overflow-hidden rounded-[28px] border border-white/10 bg-graphite shadow-[var(--shadow-lift)]">
+                <Link href={`/studio/new?mode=transform&vehicle=${hilux.slug}`} className="group relative block aspect-[16/10]">
+                  <Image src={heroPhoto.url} alt={`${hilux.manufacturer.name} ${hilux.model}`} fill priority sizes="(max-width: 1024px) 100vw, 55vw" className="object-cover transition duration-700 group-hover:scale-[1.03]" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-midnight via-midnight/10 to-transparent" />
+                  <div className="absolute inset-x-5 bottom-5">
+                    <p className="text-xs uppercase tracking-[0.16em] text-titanium">{hilux.manufacturer.name} · {hilux.year}</p>
+                    <p className="font-display text-2xl font-semibold">{hilux.model}</p>
+                  </div>
+                </Link>
+                <div className="flex flex-col gap-3 border-t border-white/8 p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-sm text-porcelain">“Extend the rear cabin, shorten the bed, merge it into one body, metallic dark green.”</p>
+                  <ButtonLink href={`/studio/new?mode=transform&vehicle=${hilux.slug}&prompt=${encodeURIComponent("Extend the rear passenger cabin, shorten the cargo bed, merge them into one continuous body with a panoramic roof and a premium metallic dark green finish.")}`} size="sm"><Wand2 className="size-4" />Transform this</ButtonLink>
+                </div>
+                <p className="px-4 pb-3 text-[11px] text-mist">Photo: {heroPhoto.author ?? "Wikimedia Commons"} · {heroPhoto.license.label}</p>
+              </div>
+            ) : (
             <div className="overflow-hidden rounded-[28px] border border-white/10 bg-graphite shadow-[var(--shadow-lift)]">
               <CompareSlider
                 className="aspect-[16/10]"
@@ -60,6 +84,7 @@ export default async function HomePage() {
                 <Badge>Illustrated example</Badge>
               </div>
             </div>
+            )}
           </div>
         </Container>
       </section>
@@ -75,7 +100,7 @@ export default async function HomePage() {
               title="Transform an existing vehicle"
               body="Pick any vehicle in the library and describe what should change: body structure, proportions, paint, interior, wheels. The original stays the reference."
               example="“Turn this Hilux into a luxury SUV-inspired pickup with a panoramic roof.”"
-              art={<VehicleArt bodyStyle="pickup" paint="#5c6a4e" className="h-full w-full" idPrefix="m1" />}
+              art={withPhotos[1] ? <Image src={photo(withPhotos[1])!.url} alt="" fill sizes="25vw" className="object-cover" /> : <VehicleArt bodyStyle="pickup" paint="#5c6a4e" className="h-full w-full" idPrefix="m1" />}
             />
             <ModeCard
               href="/studio/new?mode=imagine"
@@ -83,7 +108,7 @@ export default async function HomePage() {
               title="Create from imagination"
               body="Describe a vehicle that has never existed. Choose its category and direction, generate several interpretations, refine your favourite and save it as an original concept."
               example="“A futuristic electric SUV with a muscular off-road body and oversized wheels.”"
-              art={<VehicleArt bodyStyle="supercar" paint="#c5a46d" className="h-full w-full" idPrefix="m2" />}
+              art={withPhotos[2] ? <Image src={photo(withPhotos[2])!.url} alt="" fill sizes="25vw" className="object-cover" /> : <VehicleArt bodyStyle="supercar" paint="#c5a46d" className="h-full w-full" idPrefix="m2" />}
             />
           </div>
         </Container>
@@ -115,7 +140,7 @@ export default async function HomePage() {
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {featured.map((v) => <VehicleCard key={v.id} vehicle={v} />)}
           </div>
-          <p className="mt-4 text-xs text-mist">Catalog entries are labelled sample data. Images are VIRTURO illustrations until licensed photos are imported.</p>
+          <p className="mt-4 text-xs text-mist">Photos are licensed from Wikimedia Commons with credit on each vehicle page. Specifications are sample data until verified.</p>
         </Container>
       </section>
 
@@ -164,12 +189,23 @@ export default async function HomePage() {
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
-                {[["coupe", "#1d4e89"], ["coupe", "#c4161c"], ["coupe", "#c5a46d"], ["coupe", "#e8e8e6"]].map(([b, p], i) => (
-                  <div key={i} className="overflow-hidden rounded-2xl border border-white/8">
-                    <VehicleArt bodyStyle={b} paint={p} variant={i} className="aspect-[16/10]" idPrefix={`si-${i}`} />
-                  </div>
-                ))}
-                <p className="col-span-2 text-xs text-mist">Paint variations · illustrated example</p>
+                {withPhotos.length >= 4 ? (
+                  <>
+                    {withPhotos.slice(3, 7).map((v) => (
+                      <Link key={v.id} href={`/vehicles/${v.slug}`} className="relative aspect-[16/10] overflow-hidden rounded-2xl border border-white/8">
+                        <Image src={photo(v)!.url} alt={`${v.manufacturer.name} ${v.model}`} fill sizes="20vw" className="object-cover" />
+                        <span className="absolute bottom-2 start-2 rounded-full bg-black/60 px-2 py-0.5 text-[11px]">{v.manufacturer.name} {v.model}</span>
+                      </Link>
+                    ))}
+                    <p className="col-span-2 text-xs text-mist">Real vehicles from the library — pick any one to transform.</p>
+                  </>
+                ) : (
+                  [["coupe", "#1d4e89"], ["coupe", "#c4161c"], ["coupe", "#c5a46d"], ["coupe", "#e8e8e6"]].map(([b, p], i) => (
+                    <div key={i} className="overflow-hidden rounded-2xl border border-white/8">
+                      <VehicleArt bodyStyle={b} paint={p} variant={i} className="aspect-[16/10]" idPrefix={`si-${i}`} />
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           </div>

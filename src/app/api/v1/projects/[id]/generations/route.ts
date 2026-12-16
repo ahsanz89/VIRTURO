@@ -141,13 +141,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       prompt, imageUrls, count, aspectRatio: plan.view === "interior" ? "16:9" : "16:9",
       demo: { bodyStyle: vehicle?.bodyStyle ?? guessBody(plan), paintHex: plan.paint?.hex ?? vehicle?.paintHex ?? "#8a94a3", title: project.title, versionId: version.id },
     });
-    const { data: running } = await supabase.from("design_versions").update({ provider_request_id: requestId, status: "running" }).eq("id", version.id).select("*").single();
+    await supabase.rpc("start_version", { p_version_id: version.id, p_request_id: requestId });
+    const { data: running } = await supabase.from("design_versions").select("*").eq("id", version.id).single();
     await supabase.from("design_projects").update({ updated_at: new Date().toISOString() }).eq("id", projectId);
     return ok({ version: mapVersion(running ?? version, []), live: provider.capabilities().live, creditsCharged: credits }, { status: 202 });
   } catch (e) {
     console.error("provider submit failed", e);
-    await supabase.from("design_versions").update({ status: "failed", error: "The AI provider couldn't start this generation." }).eq("id", version.id);
-    await supabase.rpc("refund_generation", { p_version_id: version.id });
+    await supabase.rpc("fail_version", { p_version_id: version.id, p_error: "The AI provider couldn't start this generation." });
     return fail(502, "provider_error", "The AI provider couldn't start this generation. Your credits were refunded.");
   }
 }

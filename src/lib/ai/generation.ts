@@ -20,10 +20,6 @@ export async function advanceVersion(supabase: SupabaseClient, row: any) {
   const provider = getProvider(row.provider);
   const status = await provider.status(row.provider_request_id, row.model);
   if (status.state === "queued" || status.state === "running") {
-    if (row.status === "queued" && status.state === "running") {
-      await supabase.from("design_versions").update({ status: "running" }).eq("id", row.id).eq("status", "queued");
-      return { ...row, status: "running" };
-    }
     return row;
   }
   if (status.state === "failed") return failVersion(supabase, row, status.error);
@@ -45,30 +41,16 @@ export async function advanceVersion(supabase: SupabaseClient, row: any) {
     if (!assets.length) return failVersion(supabase, row, "The image was generated but could not be saved. Please try again.");
   }
 
-  const { data: updated } = await supabase
-    .from("design_versions")
-    .update({ status: "completed", assets, selected_asset_id: assets[0].id, cost_usd: status.costUsd ?? null, completed_at: new Date().toISOString() })
-    .eq("id", row.id)
-    .in("status", ["queued", "running"])
-    .select("*")
-    .maybeSingle();
-  if (updated) {
-    await supabase.from("design_projects").update({ cover_path: assets[0].path ?? assets[0].url }).eq("id", row.project_id);
-    return updated;
-  }
+  const { data: won } = await supabase.rpc("complete_version", { p_version_id: row.id, p_assets: assets, p_cost: status.costUsd ?? null });
+  if (won) await supabase.from("design_projects").update({ cover_path: assets[0].path ?? assets[0].url }).eq("id", row.project_id);
   const { data: fresh } = await supabase.from("design_versions").select("*").eq("id", row.id).single();
-  return fresh;
+  return fresh ?? row;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function failVersion(supabase: SupabaseClient, row: any, error: string) {
-  const { data } = await supabase
-    .from("design_versions")
-    .update({ status: "failed", error, completed_at: new Date().toISOString() })
-    .eq("id", row.id)
-    .in("status", ["queued", "running"])
-    .select("*")
-    .maybeSingle();
-  if (data) await supabase.rpc("refund_generation", { p_version_id: row.id });
+  // fail_version also refunds whatever this version was charged, exactly once.
+  await supabase.rpc("fail_version", { p_version_id: row.id, p_error: error });
+  const { data } = await supabase.from("design_versions").select("*").eq("id", row.id).single();
   return data ?? row;
 }
