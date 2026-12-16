@@ -35,11 +35,13 @@ export function createCloudflareProvider(accountId: string, token: string, model
       }
       const text = await res.text();
       if (!res.ok) {
-        if (res.status === 429 || /neuron|quota|limit|exceeded/i.test(text)) throw new ProviderError("Today's free AI allowance is used up.", "quota");
-        if (res.status === 401 || res.status === 403) throw new ProviderError("The Cloudflare API token was rejected.", "config");
-        if (/nsfw|safety|flagged|moderat/i.test(text)) throw new ProviderError("This request was blocked by the model's safety filter.", "blocked");
-        if (res.status === 400) throw new ProviderError("The AI model could not use this request.", "invalid");
-        throw new ProviderError("Cloudflare Workers AI returned an error.", "unavailable");
+        const detail = `${res.status} ${text.slice(0, 400)}`;
+        console.warn("workers-ai error", detail);
+        if (res.status === 429 || /neuron|quota|limit|exceeded/i.test(text)) throw new ProviderError("Today's free AI allowance is used up.", "quota", detail);
+        if (res.status === 401 || res.status === 403) throw new ProviderError("The Cloudflare API token was rejected.", "config", detail);
+        if (/nsfw|safety|flagged|moderat/i.test(text)) throw new ProviderError("This request was blocked by the model's safety filter.", "blocked", detail);
+        if (res.status === 400) throw new ProviderError("The AI model could not use this request.", "invalid", detail);
+        throw new ProviderError("Cloudflare Workers AI returned an error.", "unavailable", detail);
       }
       let b64: string | undefined;
       try {

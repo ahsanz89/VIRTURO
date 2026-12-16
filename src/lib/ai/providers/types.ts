@@ -23,7 +23,7 @@ export interface GeneratedImage {
 }
 
 export class ProviderError extends Error {
-  constructor(message: string, readonly code: "quota" | "unavailable" | "blocked" | "invalid" | "config") {
+  constructor(message: string, readonly code: "quota" | "unavailable" | "blocked" | "invalid" | "config", readonly detail?: string) {
     super(message);
   }
 }

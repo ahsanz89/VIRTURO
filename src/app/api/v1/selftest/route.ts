@@ -29,7 +29,7 @@ export async function GET(req: Request) {
       const meta = await sharp(out.data).metadata();
       results.push({ provider: p.id, model: p.model, mode: edit ? "edit" : "text", ok: true, ms: Date.now() - t0, width: meta.width, height: meta.height, bytes: out.data.length });
     } catch (e) {
-      results.push({ provider: p.id, ok: false, ms: Date.now() - t0, error: e instanceof Error ? e.message : String(e) });
+      results.push({ provider: p.id, ok: false, ms: Date.now() - t0, error: e instanceof Error ? e.message : String(e), detail: (e as { detail?: string }).detail });
     }
   }
   const sf = await findVehicle3D("Toyota", "Hilux Revo Rocco", 2024);
