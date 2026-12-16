@@ -67,7 +67,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
 
   const titles: Record<Mode, [string, string]> = {
     login: ["Welcome back", "Sign in to continue to your Garage and the AI Studio."],
-    register: ["Create your account", "Save designs, keep version history and get 30 free generation credits."],
+    register: ["Create your account", "Free forever: save designs, keep full version history and generate AI concepts every day."],
     forgot: ["Reset your password", "We’ll email you a link to set a new one."],
     reset: ["Set a new password", "Choose a password with at least 8 characters."],
   };

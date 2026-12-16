@@ -26,8 +26,7 @@ export interface WorkspaceProps {
   project: { id: string; title: string; visibility: Visibility; isFavorite: boolean } | null;
   initialVersions: DesignVersion[];
   signedIn: boolean;
-  credits: number | null;
-  liveAI: boolean;
+  ai: { editing: boolean; demo: boolean; dailyLimit: number; usedToday: number | null };
   initialPrompt?: string;
 }
 
@@ -64,7 +63,8 @@ export function StudioWorkspace(props: WorkspaceProps) {
   const [plan, setPlan] = useState<TransformationPlan | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ message: string; retry?: boolean } | null>(null);
-  const [credits, setCredits] = useState(props.credits);
+  const [usedToday, setUsedToday] = useState(props.ai.usedToday);
+  const [notice, setNotice] = useState<string | null>(null);
   const [compare, setCompare] = useState(false);
   const [full, setFull] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -113,7 +113,7 @@ export function StudioWorkspace(props: WorkspaceProps) {
     fetch("/api/v1/references").then((r) => (r.ok ? r.json() : null)).then((j) => j && setRefs(j.data)).catch(() => {});
   }, [props.signedIn]);
 
-  // Live interpretation preview (no credits, nothing stored).
+  // Live interpretation preview (free, nothing stored).
   useEffect(() => {
     if (prompt.trim().length < 6) return;
     const t = setTimeout(async () => {
@@ -128,6 +128,7 @@ export function StudioWorkspace(props: WorkspaceProps) {
     if (!pending.length) return;
     const t = setInterval(async () => {
       for (const v of pending) {
+        if (v.id.startsWith("local-")) continue;
         const res = await fetch(`/api/v1/versions/${v.id}`).catch(() => null);
         if (!res?.ok) continue;
         const next: DesignVersion = (await res.json()).data;
@@ -173,20 +174,37 @@ export function StudioWorkspace(props: WorkspaceProps) {
     }
     if (mode === "transform" && !vehicle) { setPickerOpen(true); return; }
     if (prompt.trim().length < 3) { setError({ message: "Describe what you want to create first." }); return; }
+    const n = opts.refine ? Math.min(count, 2) : count;
+    if (usedToday != null && usedToday + n > props.ai.dailyLimit) {
+      setError({ message: `You've used ${usedToday} of today's ${props.ai.dailyLimit} free images. The limit resets at midnight UTC.` });
+      return;
+    }
     setBusy(true);
+    setNotice(null);
+    const localId = `local-${crypto.randomUUID()}`;
     try {
       const p = await ensureProject();
       const body = {
-        prompt, panel, count: opts.refine ? Math.min(count, 2) : count, referenceIds: selectedRefs,
+        prompt, panel, count: n, referenceIds: selectedRefs,
         ...(opts.refine && current ? { parentVersionId: current.id, parentAssetId: currentAsset?.id } : {}),
       };
-      const res = await fetch(`/api/v1/projects/${p.id}/generations`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error?.message ?? "Generation could not start.");
-      setVersions((list) => [...list, json.data.version]);
-      if (credits != null) setCredits(credits - json.data.creditsCharged);
+      const placeholder: DesignVersion = {
+        id: localId, projectId: p.id, parentVersionId: opts.refine ? current?.id ?? null : null, label: "Generating…", prompt,
+        plan: plan ?? ({} as TransformationPlan), provider: "", model: "", status: "running", error: null, assets: [], selectedAssetId: null, costUsd: null,
+        createdAt: new Date().toISOString(),
+      };
+      setVersions((list) => [...list, placeholder]);
       if (window.innerWidth < 1024) viewer.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      const res = await fetch(`/api/v1/projects/${p.id}/generations`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error?.message ?? "Generation failed. Please try again.");
+      const v: DesignVersion = json.data.version;
+      setVersions((list) => [...list.filter((x) => x.id !== localId), v]);
+      if (typeof json.data.usedToday === "number") setUsedToday(json.data.usedToday);
+      if (json.data.notice) setNotice(json.data.notice);
+      if (v.status === "completed") { show(v.id); router.refresh(); }
     } catch (e) {
+      setVersions((list) => list.filter((x) => x.id !== localId));
       setError({ message: e instanceof Error ? e.message : "Something went wrong.", retry: true });
     } finally {
       setBusy(false);
@@ -286,7 +304,7 @@ export function StudioWorkspace(props: WorkspaceProps) {
                 </div>
               )}
 
-              {pending.length > 0 && <ProgressOverlay version={pending[pending.length - 1]} live={props.liveAI} />}
+              {pending.length > 0 && <ProgressOverlay version={pending[pending.length - 1]} />}
 
               <div className="pointer-events-none absolute start-3 top-3 flex flex-wrap gap-1.5">
                 {current && currentAsset ? <OutputTypeBadge type={currentAsset.outputType} /> : vehicle && mode === "transform" ? <OutputTypeBadge type={vehicle.imageUrl ? "photo" : "illustration"} /> : null}
@@ -431,8 +449,11 @@ export function StudioWorkspace(props: WorkspaceProps) {
                 <button aria-label="Dismiss" onClick={() => setError(null)}><X className="size-4" /></button>
               </div>
             )}
-            {!props.liveAI && (
-              <p className="rounded-xl border border-warning/25 bg-warning/8 px-3 py-2 text-xs text-warning">Demo mode: no AI provider key is configured, so results are labelled illustrations, not AI images. Generations are free in demo mode.</p>
+            {notice && (
+              <p className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-titanium">{notice}</p>
+            )}
+            {props.ai.demo && (
+              <p className="rounded-xl border border-warning/25 bg-warning/8 px-3 py-2 text-xs text-warning">Offline demo mode: results are labelled illustrations, not AI images.</p>
             )}
             <div className="flex gap-2">
               <Button className="flex-1" size="lg" onClick={() => generate()} disabled={busy}>
@@ -446,7 +467,7 @@ export function StudioWorkspace(props: WorkspaceProps) {
               )}
             </div>
             <div className="flex items-center justify-between text-[11px] text-mist">
-              <span>{props.liveAI ? `${count} credit${count > 1 ? "s" : ""} per run${credits != null ? ` · ${credits} left` : ""}` : "Demo mode · free"}</span>
+              <span title="VIRTURO is free. A daily fair-use limit keeps the shared free AI allowance available for everyone.">Free · {usedToday != null ? `${Math.max(0, props.ai.dailyLimit - usedToday)} of ${props.ai.dailyLimit} images left today` : `${props.ai.dailyLimit} images a day`}</span>
               {project && <ProjectActions project={project} onPatch={patchProject} onToast={setToast} />}
             </div>
           </div>
@@ -498,19 +519,19 @@ function EditableTitle({ title, onSave }: { title: string; onSave: (t: string) =
   );
 }
 
-function ProgressOverlay({ version, live }: { version: DesignVersion; live: boolean }) {
+function ProgressOverlay({ version }: { version: DesignVersion }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(t); }, []);
   const secs = Math.max(0, Math.round((now - new Date(version.createdAt).getTime()) / 1000));
-  const stage = secs < 3 ? "Interpreting your design brief" : version.status === "queued" ? "Waiting for the AI provider" : secs < 20 ? "Generating design variations" : "Adding final detail";
-  const pct = Math.min(95, live ? 8 + secs * 2.2 : 15 + secs * 30);
+  const stage = secs < 2 ? "Interpreting your design brief" : secs < 25 ? "Generating design variations" : "Free AI service is busy — still working";
+  const pct = Math.min(95, 8 + secs * 3);
   return (
     <div className="absolute inset-0 grid place-items-center bg-midnight/70 backdrop-blur-sm" role="status" aria-live="polite">
       <div className="w-72 text-center">
         <Loader2 className="mx-auto size-8 animate-spin text-champagne" />
         <p className="mt-4 font-display text-lg">{stage}…</p>
         <div className="mt-4 h-1 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-champagne transition-all duration-500" style={{ width: `${pct}%` }} /></div>
-        <p className="mt-2 text-xs text-mist">{secs}s · usually 10–60s · you can leave; it keeps running</p>
+        <p className="mt-2 text-xs text-mist">{secs}s · usually 5–30s on the free AI service</p>
       </div>
     </div>
   );

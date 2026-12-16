@@ -66,7 +66,6 @@ export function UserRow({ id, role, isSelf }: { id: string; role: string; isSelf
         className="rounded-lg border border-white/10 bg-graphite px-2 py-1 text-xs" aria-label="Role">
         {["user", "creator", "moderator", "admin"].map((x) => <option key={x}>{x}</option>)}
       </select>
-      <button className="rounded-lg border border-white/10 px-2 py-1 text-xs hover:border-white/25" onClick={async () => { const res = await call(`/api/v1/admin/users/${id}`, "PATCH", { grantCredits: 20 }); setMsg(res.ok ? "+20 credits" : res.json.error?.message); }}>+20 credits</button>
       {msg && <span className="text-xs text-mist">{msg}</span>}
     </span>
   );

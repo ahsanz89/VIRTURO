@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { listVehicles } from "@/lib/catalog";
-import { isLiveAI } from "@/lib/ai/router";
+import { aiStatus } from "@/lib/ai/router";
 import { serverEnv } from "@/lib/env";
 import { Container } from "@/components/ui/section";
 import { Badge } from "@/components/ui/badge";
@@ -30,10 +30,10 @@ export default async function AdminPage() {
     supabase.from("audit_logs").select("*").order("created_at", { ascending: false }).limit(15),
     supabase.from("design_versions").select("status, cost_usd").gte("created_at", since),
   ]);
-  const cost = (weekJobs ?? []).reduce((s, j) => s + Number(j.cost_usd ?? 0), 0);
   const failed = (weekJobs ?? []).filter((j) => j.status === "failed").length;
   const withoutImages = vehicles.filter((v) => !v.assets.length && v.manufacturerSlug !== "virturo-studio").map((v) => v.slug);
   const cfg = serverEnv();
+  const ai = aiStatus();
 
   return (
     <Container className="py-12">
@@ -42,18 +42,17 @@ export default async function AdminPage() {
         <Stat label="Vehicles" value={vehicles.length} />
         <Stat label="Users" value={users ?? 0} />
         <Stat label="Generations (7 days)" value={weekJobs?.length ?? 0} sub={`${failed} failed`} />
-        <Stat label="AI cost (7 days)" value={`$${cost.toFixed(2)}`} />
+        <Stat label="Running cost" value="$0" sub="free plans only" />
         <Stat label="Open reports" value={reports?.length ?? 0} />
       </div>
 
       <Section title="AI configuration">
         <div className="flex flex-wrap items-center gap-3 text-sm">
-          {isLiveAI() ? <Badge tone="success">Live — fal.ai connected</Badge> : <Badge tone="warning">Demo mode — FAL_KEY not set</Badge>}
-          <span className="text-titanium">Text-to-image: <code className="text-porcelain">{cfg.falModelGenerate}</code></span>
-          <span className="text-titanium">Edit: <code className="text-porcelain">{cfg.falModelEdit}</code></span>
-          <span className="text-titanium">Rate limit: {cfg.generationsPerMinute}/min per user</span>
+          {ai.primary === "cloudflare" ? <Badge tone="success">Primary: FLUX.2 [klein] 4B on Cloudflare Workers AI (free)</Badge> : <Badge tone="warning">Cloudflare not configured — using the Pollinations fallback (text-to-image only)</Badge>}
+          <span className="text-titanium">Fallback: Pollinations (free, no key)</span>
+          <span className="text-titanium">Fair use: {cfg.dailyGenerationsPerUser} images/day per user · {cfg.generationsPerMinute} runs/min</span>
         </div>
-        <p className="mt-2 text-xs text-mist">Change providers or models with environment variables in Vercel (FAL_KEY, FAL_MODEL_GENERATE, FAL_MODEL_EDIT). Keys are never shown here.</p>
+        <p className="mt-2 text-xs text-mist">To enable photo editing, add CF_ACCOUNT_ID and CF_API_TOKEN (a free Cloudflare account, Workers AI permission) in Vercel environment variables. Keys are never shown here. Cloudflare&apos;s free allowance is 10,000 neurons/day (about 80–100 images) shared by all users.</p>
       </Section>
 
       <Section title="Recent generations">
@@ -105,7 +104,7 @@ export default async function AdminPage() {
       </Section>
 
       <Section title="Users">
-        <Table head={["Name", "Joined", "Role & credits"]}>
+        <Table head={["Name", "Joined", "Role"]}>
           {(profiles ?? []).map((p) => (
             <tr key={p.id} className="border-t border-white/6">
               <td className="py-2 pe-4">{p.display_name ?? "—"}</td>

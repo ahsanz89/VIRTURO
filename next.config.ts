@@ -19,9 +19,6 @@ const nextConfig: NextConfig = {
     remotePatterns: [
       { protocol: "https", hostname: "upload.wikimedia.org" },
       { protocol: "https", hostname: "thumb.wikimedia.org" },
-      { protocol: "https", hostname: "cdn.imagin.studio" },
-      { protocol: "https", hostname: "**.fal.media" },
-      { protocol: "https", hostname: "fal.media" },
       ...(supabaseHost ? [{ protocol: "https" as const, hostname: supabaseHost }] : []),
     ],
   },

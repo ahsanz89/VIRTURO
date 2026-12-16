@@ -2,7 +2,7 @@ import type { DeepPartial } from "../types";
 import type { Messages } from "./en";
 /** Urdu — preview translation of navigation and key labels. Untranslated strings fall back to English. */
 const ur: DeepPartial<Messages> = {
-  nav: { explore: "دریافت کریں", studio: "اے آئی اسٹوڈیو", create: "تصور بنائیں", community: "کمیونٹی", garage: "میرا گیراج", signIn: "سائن ان", signUp: "شروع کریں", signOut: "سائن آؤٹ", settings: "ترتیبات", admin: "ایڈمن", menu: "مینو", credits: "کریڈٹس" },
+  nav: { explore: "دریافت کریں", studio: "اے آئی اسٹوڈیو", create: "تصور بنائیں", community: "کمیونٹی", garage: "میرا گیراج", signIn: "سائن ان", signUp: "شروع کریں", signOut: "سائن آؤٹ", settings: "ترتیبات", admin: "ایڈمن", menu: "مینو" },
   hero: {
     eyebrow: "گاڑیوں کے تصور کی اے آئی دنیا",
     title: "اصل سے آگے سوچیں۔",

@@ -4,10 +4,14 @@ import { getVehicle } from "@/lib/catalog";
 import { interpret, summarize, type PanelOptions } from "@/lib/ai/plan";
 import { compilePrompt } from "@/lib/ai/prompt";
 import { screenPrompt } from "@/lib/ai/moderation";
-import { getProvider } from "@/lib/ai/router";
+import { providerChain } from "@/lib/ai/router";
+import { loadInputImage, runGeneration } from "@/lib/ai/generate";
+import { ProviderError } from "@/lib/ai/providers/types";
 import { serverEnv } from "@/lib/env";
 import { resolveAssets, mapVersion, type StoredAsset } from "@/lib/designs";
 import type { TransformationPlan } from "@/lib/types";
+
+export const maxDuration = 120;
 
 const Panel = z.object({
   bodyMode: z.enum(["original", "integrated", "enclosed"]).optional(),
@@ -66,6 +70,14 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const { data: recent } = await supabase.rpc("recent_generation_count", { p_seconds: 60 });
   if ((recent ?? 0) >= serverEnv().generationsPerMinute) return fail(429, "rate_limited", "You're generating very quickly. Please wait a minute and try again.");
 
+  const e = serverEnv();
+  const { data: usedBefore } = await supabase.rpc("images_today");
+  const used = typeof usedBefore === "number" ? usedBefore : 0;
+  const wanted = input.parentVersionId ? Math.min(input.count, 2) : input.count;
+  if (used + wanted > e.dailyGenerationsPerUser) {
+    return fail(429, "daily_limit", `You've used ${used} of today's ${e.dailyGenerationsPerUser} free images. The limit resets at midnight UTC.`);
+  }
+
   const projectId = (await ctx.params).id;
   const { data: project } = await supabase.from("design_projects").select("*").eq("id", projectId).eq("owner_id", user.id).maybeSingle();
   if (!project) return fail(404, "not_found", "Design not found.");
@@ -106,12 +118,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     }
   }
 
-  const provider = getProvider();
-  const count = refinement ? Math.min(input.count, 2) : input.count;
+  const chain = providerChain({ demoBody: vehicle?.bodyStyle ?? guessBody(plan), demoPaint: plan.paint?.hex ?? vehicle?.paintHex ?? "#8a94a3" });
+  if (!chain.length) return fail(503, "ai_unavailable", "No AI image service is configured.");
+  const count = wanted;
   const hasRefs = input.referenceIds.length > 0;
-  let prompt = compilePrompt(plan, { edit: imageUrls.length > 0 && !hasRefs, refinement: refinement && imageUrls.length > 0 });
-  if (hasRefs) prompt += "\nThe additional provided images are style and design references from the user — use them as inspiration for shapes, materials and colours, not as the vehicle to copy.";
-  const model = provider.modelFor({ imageUrls });
+  let editPrompt = compilePrompt(plan, { edit: imageUrls.length > 0 && !hasRefs, refinement: refinement && imageUrls.length > 0 });
+  if (hasRefs) editPrompt += "\nThe additional provided images are style and design references from the user — use them as inspiration for shapes, materials and colours, not as the vehicle to copy.";
+  const textPrompt = compilePrompt(plan, { edit: false, refinement: false });
 
   const { count: priorCount } = await supabase.from("design_versions").select("id", { count: "exact", head: true }).eq("project_id", projectId);
   const { data: version, error: insErr } = await supabase
@@ -119,36 +132,35 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     .insert({
       project_id: projectId, owner_id: user.id, parent_version_id: parentId,
       label: refinement ? `Refinement ${(priorCount ?? 0) + 1}` : `Version ${(priorCount ?? 0) + 1}`,
-      prompt: input.prompt, plan, provider: provider.id, model, status: "queued", variation_count: count, reference_image_ids: input.referenceIds,
+      prompt: input.prompt, plan, provider: chain[0].id, model: chain[0].model, status: "queued", variation_count: count, reference_image_ids: input.referenceIds,
     })
     .select("*")
     .single();
   if (insErr || !version) return fail(400, "create_failed", insErr?.message ?? "Could not start the generation.");
-
-  const credits = provider.capabilities().live ? count : 0;
-  if (credits > 0) {
-    const { error: chargeErr } = await supabase.rpc("charge_generation", { p_version_id: version.id, p_amount: credits });
-    if (chargeErr) {
-      await supabase.from("design_versions").delete().eq("id", version.id);
-      return chargeErr.message.includes("insufficient")
-        ? fail(402, "insufficient_credits", `This needs ${credits} credit${credits > 1 ? "s" : ""}. You don't have enough left.`)
-        : fail(400, "charge_failed", "Could not reserve credits.");
-    }
-  }
+  await supabase.rpc("start_version", { p_version_id: version.id, p_request_id: "sync" });
 
   try {
-    const { requestId } = await provider.submit({
-      prompt, imageUrls, count, aspectRatio: plan.view === "interior" ? "16:9" : "16:9",
-      demo: { bodyStyle: vehicle?.bodyStyle ?? guessBody(plan), paintHex: plan.paint?.hex ?? vehicle?.paintHex ?? "#8a94a3", title: project.title, versionId: version.id },
+    const images = chain.some((p) => p.supportsEdit) ? (await Promise.all(imageUrls.slice(0, 4).map((u) => loadInputImage(u)))).filter((x) => x !== null) : [];
+    const result = await runGeneration({ supabase, chain, ownerId: user.id, projectId, versionId: version.id, editPrompt, textPrompt, images, count });
+    await supabase.rpc("complete_version", { p_version_id: version.id, p_assets: result.assets, p_cost: 0, p_provider: result.provider.id, p_model: result.provider.model });
+    await supabase.from("design_projects").update({ cover_path: result.assets[0].path, updated_at: new Date().toISOString() }).eq("id", projectId);
+    const { data: done } = await supabase.from("design_versions").select("*").eq("id", version.id).single();
+    const notices: string[] = [];
+    if (result.fellBack) notices.push("Today's free FLUX.2 allowance is used up, so this was made with the free fallback service.");
+    if (result.textOnly) notices.push("The fallback service can't edit photos, so this design was generated from your description rather than by editing the original image.");
+    if (result.assets.length < count) notices.push(`Only ${result.assets.length} of ${count} variations could be made right now.`);
+    return ok({
+      version: mapVersion(done ?? version, await resolveAssets(supabase, result.assets)),
+      provider: result.provider.label,
+      usedToday: used + result.assets.length,
+      notice: notices.join(" ") || null,
     });
-    await supabase.rpc("start_version", { p_version_id: version.id, p_request_id: requestId });
-    const { data: running } = await supabase.from("design_versions").select("*").eq("id", version.id).single();
-    await supabase.from("design_projects").update({ updated_at: new Date().toISOString() }).eq("id", projectId);
-    return ok({ version: mapVersion(running ?? version, []), live: provider.capabilities().live, creditsCharged: credits }, { status: 202 });
-  } catch (e) {
-    console.error("provider submit failed", e);
-    await supabase.rpc("fail_version", { p_version_id: version.id, p_error: "The AI provider couldn't start this generation." });
-    return fail(502, "provider_error", "The AI provider couldn't start this generation. Your credits were refunded.");
+  } catch (err) {
+    const pe = err instanceof ProviderError ? err : null;
+    if (!pe) console.error("generation failed", err);
+    const message = pe?.message ?? "The AI service couldn't create this design. Please try again.";
+    await supabase.rpc("fail_version", { p_version_id: version.id, p_error: message });
+    return fail(pe?.code === "blocked" ? 422 : 502, pe?.code ?? "provider_error", `${message}${pe?.code === "quota" || pe?.code === "unavailable" ? " Nothing was counted against your daily limit." : ""}`);
   }
 }
 

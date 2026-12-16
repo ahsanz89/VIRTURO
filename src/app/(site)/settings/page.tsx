@@ -4,21 +4,19 @@ import { createClient } from "@/lib/supabase/server";
 import { Container } from "@/components/ui/section";
 import { ProfileForm } from "@/components/garage/profile-form";
 import { LocaleSwitcher } from "@/components/layout/locale-switcher";
-import { relativeTime } from "@/lib/utils";
+import { serverEnv } from "@/lib/env";
 
 export const metadata: Metadata = { title: "Settings" };
-
-const REASONS: Record<string, string> = { welcome_grant: "Welcome credits", generation: "Generation", refund: "Refund (failed generation)" };
 
 export default async function SettingsPage() {
   const supabase = await createClient();
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) redirect("/login?next=/settings");
-  const [{ data: profile }, { data: balance }, { data: ledger }] = await Promise.all([
+  const [{ data: profile }, { data: used }] = await Promise.all([
     supabase.from("profiles").select("*").eq("id", auth.user.id).maybeSingle(),
-    supabase.rpc("credit_balance"),
-    supabase.from("credit_ledger").select("*").eq("user_id", auth.user.id).order("created_at", { ascending: false }).limit(20),
+    supabase.rpc("images_today"),
   ]);
+  const limit = serverEnv().dailyGenerationsPerUser;
   return (
     <Container className="max-w-3xl py-12">
       <h1 className="font-display text-4xl font-semibold tracking-tight">Settings</h1>
@@ -32,22 +30,14 @@ export default async function SettingsPage() {
         <p className="mt-1 text-sm text-mist">Urdu and Arabic are previews: navigation is translated and layouts switch to right-to-left; other text is still in English.</p>
         <div className="mt-4"><LocaleSwitcher /></div>
       </section>
-      <section id="credits" className="mt-6 scroll-mt-24 rounded-[var(--radius-card)] border border-white/8 bg-graphite/40 p-6">
-        <div className="flex items-end justify-between">
+      <section id="usage" className="mt-6 scroll-mt-24 rounded-[var(--radius-card)] border border-white/8 bg-graphite/40 p-6">
+        <div className="flex items-end justify-between gap-6">
           <div>
-            <h2 className="font-display text-lg font-semibold">Credits & plan</h2>
-            <p className="mt-1 text-sm text-mist">Free plan · 1 credit = 1 generated image · failed generations are refunded automatically.</p>
+            <h2 className="font-display text-lg font-semibold">AI images today</h2>
+            <p className="mt-1 text-sm text-mist">VIRTURO is free — no plans, credits or payments. A fair-use limit of {limit} images a day keeps the shared free AI allowance available for everyone. It resets at midnight UTC, and failed generations don&apos;t count.</p>
           </div>
-          <p className="font-display text-4xl">{balance ?? 0}</p>
+          <p className="shrink-0 font-display text-4xl">{used ?? 0}<span className="text-lg text-mist">/{limit}</span></p>
         </div>
-        <p className="mt-4 rounded-xl border border-white/8 p-3 text-sm text-titanium">Paid plans (Plus, Creator, Business) are prepared in the system but not on sale yet — no payments are taken.</p>
-        {ledger?.length ? (
-          <ul className="mt-5 divide-y divide-white/6 text-sm">
-            {ledger.map((l) => (
-              <li key={l.id} className="flex justify-between py-2.5"><span className="text-titanium">{REASONS[l.reason] ?? l.reason} <span className="text-mist">· {relativeTime(l.created_at)}</span></span><span className={l.delta > 0 ? "text-success" : "text-porcelain"}>{l.delta > 0 ? "+" : ""}{l.delta}</span></li>
-            ))}
-          </ul>
-        ) : null}
       </section>
     </Container>
   );

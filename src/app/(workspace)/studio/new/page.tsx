@@ -21,8 +21,7 @@ export default async function NewStudioPage({ searchParams }: { searchParams: SP
       project={null}
       initialVersions={[]}
       signedIn={ctx.signedIn}
-      credits={ctx.credits}
-      liveAI={ctx.liveAI}
+      ai={ctx.ai}
       initialPrompt={one(sp.prompt)?.slice(0, 2000)}
     />
   );

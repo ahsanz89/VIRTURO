@@ -1,17 +1,22 @@
 import { z } from "zod";
 import { fail, ok, requireUser, zodFail } from "@/lib/api/http";
-import { advanceVersion } from "@/lib/ai/generation";
 import { mapVersion, resolveAssets, type StoredAsset } from "@/lib/designs";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-/** Poll a version. Advances the job with the provider when it is still running. */
+const STALE_MS = 4 * 60 * 1000;
+
+/** Read a version. A run that never finished (e.g. the server timed out) is marked failed. */
 export async function GET(req: Request, ctx: Ctx) {
   const r = await requireUser(req);
   if ("error" in r) return r.error;
   const { data: row } = await r.supabase.from("design_versions").select("*").eq("id", (await ctx.params).id).maybeSingle();
   if (!row) return fail(404, "not_found", "Version not found.");
-  const current = row.owner_id === r.user.id ? await advanceVersion(r.supabase, row) : row;
+  let current = row;
+  if (row.owner_id === r.user.id && ["queued", "running"].includes(row.status) && Date.now() - new Date(row.created_at).getTime() > STALE_MS) {
+    await r.supabase.rpc("fail_version", { p_version_id: row.id, p_error: "This generation didn't finish. Nothing was counted — please try again." });
+    current = (await r.supabase.from("design_versions").select("*").eq("id", row.id).single()).data ?? row;
+  }
   const assets = await resolveAssets(r.supabase, (current.assets as StoredAsset[]) ?? []);
   return ok(mapVersion(current, assets));
 }

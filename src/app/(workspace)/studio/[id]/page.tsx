@@ -24,8 +24,7 @@ export default async function ProjectStudioPage({ params }: { params: Promise<{ 
       project={{ id, title: data.project.title, visibility: data.project.visibility, isFavorite: data.project.isFavorite }}
       initialVersions={data.versions}
       signedIn
-      credits={ctx.credits}
-      liveAI={ctx.liveAI}
+      ai={ctx.ai}
     />
   );
 }

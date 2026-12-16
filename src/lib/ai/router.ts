@@ -1,17 +1,28 @@
 import "server-only";
 import { serverEnv } from "@/lib/env";
+import { createCloudflareProvider } from "./providers/cloudflare";
+import { createPollinationsProvider } from "./providers/pollinations";
 import { createDemoProvider } from "./providers/demo";
-import { createFalProvider } from "./providers/fal";
 import type { ImageProvider } from "./providers/types";
 
-/** Picks the active provider. Add adapters here; nothing else in the app names a vendor. */
-export function getProvider(id?: string): ImageProvider {
-  if (id === "demo") return createDemoProvider();
-  if (id === "fal" || !id) {
-    if (serverEnv().falKey) return createFalProvider();
-    return createDemoProvider();
-  }
-  throw new Error(`Unknown provider: ${id}`);
+/**
+ * Ordered list of providers to try. Nothing else in the app names a vendor.
+ * Cloudflare (free plan) first when configured; Pollinations (no key) as fallback.
+ */
+export function providerChain(opts: { demoBody?: string; demoPaint?: string } = {}): ImageProvider[] {
+  const e = serverEnv();
+  if (e.aiProvider === "demo") return [createDemoProvider(opts.demoBody, opts.demoPaint)];
+  const chain: ImageProvider[] = [];
+  if (e.cfAccountId && e.cfApiToken) chain.push(createCloudflareProvider(e.cfAccountId, e.cfApiToken, e.cfModel));
+  if (e.aiProvider !== "cloudflare-only") chain.push(createPollinationsProvider());
+  return chain;
 }
 
-export const isLiveAI = () => Boolean(serverEnv().falKey);
+export function aiStatus() {
+  const e = serverEnv();
+  return {
+    primary: e.cfAccountId && e.cfApiToken ? "cloudflare" : "pollinations",
+    editing: Boolean(e.cfAccountId && e.cfApiToken),
+    demo: e.aiProvider === "demo",
+  };
+}

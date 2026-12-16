@@ -12,7 +12,6 @@ const en = {
     settings: "Settings",
     admin: "Admin",
     menu: "Menu",
-    credits: "credits",
   },
   hero: {
     eyebrow: "The AI-powered world of vehicle imagination",

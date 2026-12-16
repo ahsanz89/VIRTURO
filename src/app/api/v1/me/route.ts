@@ -1,13 +1,14 @@
 import { ok, requireUser } from "@/lib/api/http";
+import { serverEnv } from "@/lib/env";
 
 export async function GET(req: Request) {
   const r = await requireUser(req);
   if ("error" in r) return r.error;
-  const [{ data: profile }, { data: credits }] = await Promise.all([
+  const [{ data: profile }, { data: imagesToday }] = await Promise.all([
     r.supabase.from("profiles").select("*").eq("id", r.user.id).maybeSingle(),
-    r.supabase.rpc("credit_balance"),
+    r.supabase.rpc("images_today"),
   ]);
-  return ok({ id: r.user.id, email: r.user.email, profile, credits });
+  return ok({ id: r.user.id, email: r.user.email, profile, usage: { imagesToday: imagesToday ?? 0, dailyLimit: serverEnv().dailyGenerationsPerUser } });
 }
 
 export async function PATCH(req: Request) {

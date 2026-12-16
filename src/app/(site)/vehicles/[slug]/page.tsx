@@ -13,8 +13,9 @@ import { VehicleCard } from "@/components/vehicle/vehicle-card";
 import { Viewer3DLazy } from "@/components/vehicle/viewer-3d-lazy";
 import { SaveVehicleButton } from "@/components/vehicle/save-vehicle-button";
 import type { CapabilityLevel } from "@/lib/types";
-import { SpinViewer } from "@/components/vehicle/spin-viewer";
-import { imaginKey, imaginParams, imaginPremiumSpin } from "@/lib/assets/imagin";
+import { SketchfabViewer } from "@/components/vehicle/sketchfab-viewer";
+import { MediaTabs } from "@/components/vehicle/media-tabs";
+import { findVehicle3D } from "@/lib/assets/sketchfab";
 
 type Params = Promise<{ slug: string }>;
 
@@ -48,10 +49,17 @@ export default async function VehiclePage({ params }: { params: Params }) {
     }
   }
   const cap = CAPABILITY[v.capability];
-  const spin = imaginKey() && v.manufacturerSlug !== "virturo-studio" ? imaginParams(v.manufacturer.name, v.model, v.year) : null;
+  const spin = !v.model3d && v.manufacturerSlug !== "virturo-studio" ? await findVehicle3D(v.manufacturer.name, v.model, v.year) : null;
   const kind = imageKind(v);
   const name = `${v.manufacturer.name} ${v.model}`;
   const credits = v.assets.filter((a) => a.license.requiresAttribution || a.author);
+
+  const heroPhoto = (
+    <div className="relative overflow-hidden rounded-[var(--radius-card)] border border-white/10">
+      <VehicleImage vehicle={v} className="aspect-[16/9] w-full" priority sizes="(max-width: 1024px) 100vw, 60vw" />
+      <OutputTypeBadge type={kind} className="absolute start-3 top-3" />
+    </div>
+  );
 
   return (
     <div>
@@ -68,16 +76,14 @@ export default async function VehiclePage({ params }: { params: Params }) {
           {v.model3d ? (
             <Viewer3DLazy url={v.model3d.url} paintable={v.model3d.paintableMaterials ?? []} title={name} className="aspect-[16/10] w-full" />
           ) : spin ? (
-            <SpinViewer params={spin} premium={imaginPremiumSpin()} title={name} className="aspect-[16/9] w-full" />
-          ) : (
-            <div className="relative overflow-hidden rounded-[var(--radius-card)] border border-white/10">
-              <VehicleImage vehicle={v} className="aspect-[16/9] w-full" priority sizes="(max-width: 1024px) 100vw, 60vw" />
-              <OutputTypeBadge type={kind} className="absolute start-3 top-3" />
-            </div>
-          )}
+            <MediaTabs
+              photo={heroPhoto}
+              threeSixty={<SketchfabViewer model={spin} title={name} className="aspect-[16/9] w-full" autoLoad />}
+            />
+          ) : heroPhoto}
           <div className="flex flex-wrap items-center gap-2 text-xs text-mist">
-            {v.model3d ? <OutputTypeBadge type="interactive-3d" /> : spin ? <Badge tone="signal">360° real-model view</Badge> : <Badge><Images className="size-3" />{cap.label}</Badge>}
-            <span>{spin ? "Studio renders of the real production model from every angle (IMAGIN.studio)." : cap.body}</span>
+            {v.model3d ? <OutputTypeBadge type="interactive-3d" /> : spin ? <Badge tone="signal">360° community 3D model</Badge> : <Badge><Images className="size-3" />{cap.label}</Badge>}
+            <span>{spin ? "Real photos from Wikimedia Commons, plus a free interactive 3D model of this vehicle from Sketchfab." : cap.body}</span>
           </div>
           {!v.model3d && v.assets.length > 1 && (
             <div className="grid grid-cols-3 gap-3" aria-label="More photos">
@@ -104,8 +110,8 @@ export default async function VehiclePage({ params }: { params: Params }) {
             <ButtonLink href={`/studio/new?mode=transform&vehicle=${v.slug}`} size="lg"><Wand2 className="size-5" />Transform with AI</ButtonLink>
             <SaveVehicleButton slug={v.slug} initialSaved={saved} signedIn={signedIn} />
           </div>
-          {!v.model3d && (
-            <p className="mt-3 flex items-start gap-2 text-xs text-mist"><Box className="mt-0.5 size-3.5 shrink-0" />3D viewer: not available for this vehicle yet.</p>
+          {!v.model3d && !spin && (
+            <p className="mt-3 flex items-start gap-2 text-xs text-mist"><Box className="mt-0.5 size-3.5 shrink-0" />360° view: no free 3D model of this vehicle was found yet.</p>
           )}
 
           <section className="mt-10">
