@@ -35,8 +35,8 @@ export async function GET(req: Request) {
   const photo = await loadInputImage("https://upload.wikimedia.org/wikipedia/commons/thumb/f/fb/Toyota_Hilux_FX_2024_%282%29.jpg/960px-Toyota_Hilux_FX_2024_%282%29.jpg");
   const seed = Math.floor(Math.random() * 1e9);
   const cases = [
-    { name: "text", edit: false, prompt: "Professional studio photograph of a modern double-cab pickup truck in satin dark green paint, three-quarter front view, clean grey background." },
-    { name: "edit", edit: true, prompt: "Change the paint colour of this pickup truck to satin dark green. Keep the body shape, wheels, lights and camera angle the same. Professional automotive photo." },
+    { name: "text", edit: false, prompt: "Professional studio photograph of a modern double-cab pickup truck in satin dark green paint, three-quarter front view, clean grey background. No text, no manufacturer logos, emblems or badges, no licence plates." },
+    { name: "edit", edit: true, prompt: "Change the paint colour of this pickup truck to satin dark green. Keep the body shape, wheels, lights and camera angle the same. Professional automotive photo. No text, no manufacturer logos, emblems or badges, no licence plates." },
   ];
   for (const p of providerChain()) {
     for (const c of cases) {

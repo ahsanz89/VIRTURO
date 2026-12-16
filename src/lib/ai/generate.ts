@@ -20,7 +20,7 @@ export async function loadInputImage(url: string, max = 511): Promise<InputImage
 export interface RunResult {
   assets: StoredAsset[];
   provider: ImageProvider;
-  /** Set when the first-choice provider was skipped (e.g. its daily allowance ran out). */
+  /** Set when the first-choice provider couldn't be used (allowance spent, output filtered…). */
   fellBack: boolean;
   /** Edit was wanted but the provider used can't edit, so the image was made from text. */
   textOnly: boolean;
@@ -64,7 +64,7 @@ export async function runGeneration(opts: {
         assets.push({ id: `${opts.versionId}-${i}`, path, width: 1024, height: 576, outputType: provider.id === "demo" ? "demo" : "ai-concept", ...(edit && opts.basedOn ? { basedOn: opts.basedOn } : {}) });
       } catch (e) {
         lastError = e instanceof ProviderError ? e : new ProviderError("The image could not be processed.", "unavailable");
-        if (lastError.code === "blocked" || lastError.code === "invalid") throw lastError;
+        if (lastError.code === "invalid") throw lastError;
         break; // keep what we have; try the next provider only if we have nothing
       }
     }

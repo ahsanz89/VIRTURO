@@ -62,7 +62,7 @@ export function compilePrompt(plan: TransformationPlan, opts: { edit: boolean; r
     lines.push(`Camera: ${VIEW_TEXT[plan.view]}. Setting: ${plan.environment}.`);
   }
   lines.push(
-    "Photorealistic, high detail, physically plausible proportions, correct wheel count and perspective. No text, no watermarks, no manufacturer logos or badges, no people.",
+    "Photorealistic, high detail, physically plausible proportions, correct wheel count and perspective. No text, no watermarks, no manufacturer logos, emblems or badges, no licence plates, no people.",
   );
   return lines.join("\n");
 }

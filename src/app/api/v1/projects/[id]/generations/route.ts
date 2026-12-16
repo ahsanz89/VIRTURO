@@ -157,8 +157,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     await supabase.from("design_projects").update({ cover_path: result.assets[0].path, updated_at: new Date().toISOString() }).eq("id", projectId);
     const { data: done } = await supabase.from("design_versions").select("*").eq("id", version.id).single();
     const notices: string[] = [];
-    if (result.fellBack) notices.push("Today's free FLUX.2 allowance is used up, so this was made with the free fallback service.");
-    if (result.textOnly) notices.push("The fallback service can't edit photos, so this design was generated from your description rather than by editing the original image.");
+    if (result.fellBack) notices.push(`The primary model couldn't make this image right now, so it was made with ${result.provider.label}.`);
+    if (result.textOnly) notices.push("That model can't edit photos, so this design was generated from your description rather than by editing the original image.");
     if (result.assets.length < count) notices.push(`Only ${result.assets.length} of ${count} variations could be made right now.`);
     return ok({
       version: mapVersion(done ?? version, await resolveAssets(supabase, result.assets)),
