@@ -54,6 +54,7 @@ VIRTURO is a personal, non-commercial project. Every service below was chosen be
 | Fallback can't edit images | Transform/Refine via fallback regenerates from a description, so the result is less faithful to the original photo | Clearly labelled; Cloudflare handles real edits |
 | FLUX.2 [klein] 4B is a compact model | Less detail than paid frontier models, especially for complex structural edits | Structured prompts, multiple variations, refine loop |
 | AI inputs limited to 512 px | Fine details of the reference photo are lost | Model re-renders at 1024 px output |
+| Cloudflare's output filter rejects images that look like branded vehicles (error 3030) | A request can be refused even for an innocent prompt | Every prompt asks for an unbranded design with no logos, badges or plates; on a refusal VIRTURO retries twice with a new seed and firmer de-branding, then falls back. Tested: a real Hilux photo was repainted with its badge removed in ~4 s |
 | Supabase pauses after 7 idle days | Site would stop working | Daily keep-alive cron |
 | Supabase sign-up emails rate-limited | Many sign-ups at once may not get confirmation emails | Turn off email confirmation, or add a free SMTP sender later |
 | Sketchfab models are community-made | Some details may differ from the real car | Labelled as a community model with a link to the source |
@@ -66,7 +67,7 @@ VIRTURO is a personal, non-commercial project. Every service below was chosen be
 | Vercel | ahsanzaheer009 (Hobby) | — (connected) |
 | Supabase | ahsanz89's Org, project `virturo` (ap-south-1) | — (connected) |
 | GitHub | `ahsanz89/VIRTURO` | — (connected) |
-| Cloudflare | **to create (free, no card)** | Account ID + a Workers AI API token, entered in Vercel environment variables |
+| Cloudflare | ahsan.zaheer009@gmail.com (free plan) | — (token "VIRTURO Workers AI", Workers AI Read/Write only, stored as a sensitive Vercel variable) |
 
 ## Configuration record
 
@@ -76,4 +77,4 @@ VIRTURO is a personal, non-commercial project. Every service below was chosen be
 | Storage buckets | `references` (private, 10 MB), `generations` (private, 20 MB) |
 | Admin email | ahsan.zaheer009@gmail.com |
 | Daily images per user | `DAILY_GENERATIONS_PER_USER` (default 12) |
-| AI provider selection | `CF_ACCOUNT_ID` + `CF_API_TOKEN` set → Cloudflare; otherwise Pollinations |
+| AI provider chain | FLUX.2 [klein] 4B (Cloudflare) → FLUX.1 [schnell] (Cloudflare, text only) → Pollinations (text only) |
