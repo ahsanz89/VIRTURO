@@ -60,6 +60,11 @@ export default async function SharedDesignPage({ params }: { params: Params }) {
           <OutputTypeBadge type={hero.outputType} className="absolute start-4 top-4" />
         </div>
       ) : <p className="mt-8 text-titanium">This design has no images yet.</p>}
+      {hero?.basedOn && (
+        <p className="mt-2 text-xs text-mist">
+          AI concept edited from a photo{hero.basedOn.author ? ` by ${hero.basedOn.author}` : ""} ({hero.basedOn.sourceUrl ? <a href={hero.basedOn.sourceUrl} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">source</a> : "Wikimedia Commons"}). Shared under {hero.basedOn.licenseUrl ? <a href={hero.basedOn.licenseUrl} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">{hero.basedOn.license}</a> : hero.basedOn.license}.
+        </p>
+      )}
 
       <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_320px]">
         <div>

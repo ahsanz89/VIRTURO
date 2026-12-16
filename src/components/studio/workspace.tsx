@@ -329,7 +329,12 @@ export function StudioWorkspace(props: WorkspaceProps) {
           {current && (
             <div className="border-t border-white/6 px-5 py-3 text-xs text-mist">
               <span className="text-titanium">{current.plan?.summary}</span>
-              <span className="ms-2">· {current.model}{current.costUsd ? ` · ≈$${Number(current.costUsd).toFixed(2)}` : ""}</span>
+              <span className="ms-2">· {current.model} · free</span>
+              {currentAsset?.basedOn && (
+                <p className="mt-1">
+                  Edited from a photo{currentAsset.basedOn.author ? ` by ${currentAsset.basedOn.author}` : ""} ({currentAsset.basedOn.sourceUrl ? <a href={currentAsset.basedOn.sourceUrl} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">Wikimedia Commons</a> : "Wikimedia Commons"}, {currentAsset.basedOn.license}). This concept is shared under the same licence.
+                </p>
+              )}
             </div>
           )}
         </div>

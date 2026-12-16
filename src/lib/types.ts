@@ -171,12 +171,21 @@ export type JobStatus = "queued" | "running" | "completed" | "failed" | "cancele
 
 export type OutputType = "ai-concept" | "interactive-3d" | "editable-3d" | "ai-3d" | "demo";
 
+/** Credit for a ShareAlike photo an AI concept was edited from; the concept inherits its licence. */
+export interface SourceCredit {
+  author?: string;
+  license: string;
+  licenseUrl?: string;
+  sourceUrl?: string;
+}
+
 export interface DesignAsset {
   id: string;
   url: string;
   width?: number;
   height?: number;
   outputType: OutputType;
+  basedOn?: SourceCredit;
 }
 
 export interface DesignVersion {

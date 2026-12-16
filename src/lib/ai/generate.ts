@@ -2,6 +2,7 @@ import "server-only";
 import sharp from "sharp";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { StoredAsset } from "@/lib/designs";
+import type { SourceCredit } from "@/lib/types";
 import { ProviderError, type ImageProvider, type InputImage } from "./providers/types";
 
 /** Fetches an image and shrinks it to fit the model's input limit (Workers AI: under 512×512). */
@@ -40,6 +41,8 @@ export async function runGeneration(opts: {
   textPrompt: string;
   images: InputImage[];
   count: number;
+  /** Credit to attach when an image was edited from a ShareAlike photo. */
+  basedOn?: SourceCredit;
 }): Promise<RunResult> {
   let lastError: ProviderError = new ProviderError("No AI image service is available right now.", "unavailable");
   for (const [idx, provider] of opts.chain.entries()) {
@@ -58,7 +61,7 @@ export async function runGeneration(opts: {
         const path = `${opts.ownerId}/${opts.projectId}/${opts.versionId}/${i}.webp`;
         const { error } = await opts.supabase.storage.from("generations").upload(path, webp, { contentType: "image/webp", upsert: true });
         if (error) throw new ProviderError("The image was generated but could not be saved.", "unavailable");
-        assets.push({ id: `${opts.versionId}-${i}`, path, width: 1024, height: 576, outputType: provider.id === "demo" ? "demo" : "ai-concept" });
+        assets.push({ id: `${opts.versionId}-${i}`, path, width: 1024, height: 576, outputType: provider.id === "demo" ? "demo" : "ai-concept", ...(edit && opts.basedOn ? { basedOn: opts.basedOn } : {}) });
       } catch (e) {
         lastError = e instanceof ProviderError ? e : new ProviderError("The image could not be processed.", "unavailable");
         if (lastError.code === "blocked" || lastError.code === "invalid") throw lastError;

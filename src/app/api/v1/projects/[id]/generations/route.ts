@@ -9,7 +9,7 @@ import { loadInputImage, runGeneration } from "@/lib/ai/generate";
 import { ProviderError } from "@/lib/ai/providers/types";
 import { serverEnv } from "@/lib/env";
 import { resolveAssets, mapVersion, type StoredAsset } from "@/lib/designs";
-import type { TransformationPlan } from "@/lib/types";
+import type { SourceCredit, TransformationPlan } from "@/lib/types";
 
 export const maxDuration = 120;
 
@@ -91,6 +91,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const imageUrls: string[] = [];
   let parentId: string | null = null;
   let refinement = false;
+  let basedOn: SourceCredit | undefined;
 
   if (input.parentVersionId) {
     const { data: parent } = await supabase.from("design_versions").select("*").eq("id", input.parentVersionId).eq("project_id", projectId).maybeSingle();
@@ -103,10 +104,20 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     if (chosen) {
       const [resolved] = await resolveAssets(supabase, [chosen]);
       if (resolved && chosen.outputType !== "demo") imageUrls.push(resolved.url);
+      basedOn = chosen.basedOn;
     }
   } else if (vehicle) {
-    const ref = vehicle.assets.find((a) => a.permittedUses.includes("ai-reference") && (a.kind === "photo" || a.kind === "render"));
-    if (ref) imageUrls.push(ref.url);
+    // Prefer a photo that allows any reuse; otherwise a ShareAlike photo, whose licence and credit
+    // then travel with the AI concept (CC BY-SA requires adaptations to keep the same licence).
+    const photos = vehicle.assets.filter((a) => a.kind === "photo" || a.kind === "render");
+    const byAngle = (list: typeof photos) => list.find((a) => a.angle === "front-3q") ?? list[0];
+    const free = byAngle(photos.filter((a) => a.permittedUses.includes("ai-reference")));
+    const sa = byAngle(photos.filter((a) => a.license.derivatives && a.license.code.includes("-SA")));
+    const ref = free ?? sa;
+    if (ref) {
+      imageUrls.push(ref.url);
+      if (!free) basedOn = { author: ref.author, license: ref.license.label, licenseUrl: ref.license.url, sourceUrl: ref.sourceUrl };
+    }
   }
 
   if (input.referenceIds.length) {
@@ -141,7 +152,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
 
   try {
     const images = chain.some((p) => p.supportsEdit) ? (await Promise.all(imageUrls.slice(0, 4).map((u) => loadInputImage(u)))).filter((x) => x !== null) : [];
-    const result = await runGeneration({ supabase, chain, ownerId: user.id, projectId, versionId: version.id, editPrompt, textPrompt, images, count });
+    const result = await runGeneration({ supabase, chain, ownerId: user.id, projectId, versionId: version.id, editPrompt, textPrompt, images, count, basedOn });
     await supabase.rpc("complete_version", { p_version_id: version.id, p_assets: result.assets, p_cost: 0, p_provider: result.provider.id, p_model: result.provider.model });
     await supabase.from("design_projects").update({ cover_path: result.assets[0].path, updated_at: new Date().toISOString() }).eq("id", projectId);
     const { data: done } = await supabase.from("design_versions").select("*").eq("id", version.id).single();

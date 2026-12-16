@@ -1,7 +1,7 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/env";
-import type { DesignAsset, DesignVersion, StudioMode, TransformationPlan, Visibility } from "@/lib/types";
+import type { DesignAsset, DesignVersion, SourceCredit, StudioMode, TransformationPlan, Visibility } from "@/lib/types";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Supa = Awaited<ReturnType<typeof createClient>>;
@@ -13,6 +13,7 @@ export interface StoredAsset {
   width?: number;
   height?: number;
   outputType: DesignAsset["outputType"];
+  basedOn?: SourceCredit;
 }
 
 export interface DesignListItem {
@@ -44,7 +45,7 @@ export async function signPaths(supabase: Supa, paths: string[]): Promise<Map<st
 export async function resolveAssets(supabase: Supa, assets: StoredAsset[]): Promise<DesignAsset[]> {
   const signed = await signPaths(supabase, assets.map((a) => a.path ?? ""));
   return assets
-    .map((a) => ({ id: a.id, url: a.url ?? (a.path ? signed.get(a.path) ?? "" : ""), width: a.width, height: a.height, outputType: a.outputType }))
+    .map((a) => ({ id: a.id, url: a.url ?? (a.path ? signed.get(a.path) ?? "" : ""), width: a.width, height: a.height, outputType: a.outputType, ...(a.basedOn ? { basedOn: a.basedOn } : {}) }))
     .filter((a) => a.url);
 }
 
@@ -124,7 +125,7 @@ export async function getProjectWithVersions(projectId: string) {
     mapVersion(
       v,
       ((v.assets as StoredAsset[]) ?? [])
-        .map((a) => ({ id: a.id, url: a.url ?? (a.path ? signed.get(a.path) ?? "" : ""), width: a.width, height: a.height, outputType: a.outputType }))
+        .map((a) => ({ id: a.id, url: a.url ?? (a.path ? signed.get(a.path) ?? "" : ""), width: a.width, height: a.height, outputType: a.outputType, ...(a.basedOn ? { basedOn: a.basedOn } : {}) }))
         .filter((a) => a.url),
     ),
   );

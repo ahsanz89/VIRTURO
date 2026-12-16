@@ -76,7 +76,8 @@ export function normalizeLicense(shortName: string, url?: string): License | nul
 /** What VIRTURO may do with an asset under its licence. Enforced before AI use and downloads. */
 export function permittedUsesFor(license: License): PermittedUse[] {
   const uses: PermittedUse[] = ["display"];
-  // ShareAlike terms on AI derivatives are unsettled, so SA images are display-only for AI purposes.
+  // ShareAlike images are not general AI references. The Studio may still edit one, but then the
+  // result carries the photo's credit and the same licence (see the generations route).
   if (license.commercialUse && license.derivatives && !license.code.includes("-SA")) uses.push("ai-reference");
   if (license.commercialUse && !license.requiresAttribution) uses.push("download");
   return uses;

@@ -17,7 +17,7 @@ export async function GET(req: Request) {
     return new Response("Not found", { status: 404 });
   }
   const results: Record<string, unknown>[] = [];
-  const photo = await loadInputImage("https://upload.wikimedia.org/wikipedia/commons/thumb/4/4b/2016_Toyota_HiLux_Invincible_D-4D_4WD_2.4_Front.jpg/960px-2016_Toyota_HiLux_Invincible_D-4D_4WD_2.4_Front.jpg");
+  const photo = await loadInputImage("https://upload.wikimedia.org/wikipedia/commons/thumb/f/fb/Toyota_Hilux_FX_2024_%282%29.jpg/960px-Toyota_Hilux_FX_2024_%282%29.jpg");
   for (const p of providerChain()) {
     const t0 = Date.now();
     try {
