@@ -11,7 +11,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string }
   if (v.isSample && v.manufacturerSlug === "virturo-studio") return fail(400, "not_applicable", "Concept vehicles have no real-world photos.");
   let candidates;
   try {
-    candidates = await findVehiclePhotos(v.manufacturer.name, v.model);
+    candidates = await findVehiclePhotos(v.manufacturer.name, v.model, 4, v.year);
   } catch (e) {
     return fail(502, "source_unavailable", e instanceof Error ? e.message : "Wikimedia Commons is unavailable.");
   }

@@ -24,27 +24,41 @@ const strip = (html: string) => html.replace(/<[^>]+>/g, "").replace(/\s+/g, " "
 export interface CommonsCandidateWithAngle extends CommonsCandidate { angle: "front-3q" | "rear-3q" | "side" | "interior" | null }
 
 /** Best licensed photos for one vehicle: tries several queries and keeps titles that name the model. */
-export async function findVehiclePhotos(maker: string, model: string, max = 4): Promise<CommonsCandidateWithAngle[]> {
+export async function findVehiclePhotos(maker: string, model: string, max = 4, year?: number): Promise<CommonsCandidateWithAngle[]> {
   const core = model.replace(/\b(revo|rocco|competition|coupé|coupe|eq|edv)\b/gi, "").trim().split(/\s+/)[0] ?? model;
-  const queries = [`${maker} ${model}`, `${maker} ${core}`];
+  const modern = year != null && year >= 2000;
+  const queries = [
+    ...(modern ? [`${maker} ${model} ${year}`, `${maker} ${core} ${year}`, `${maker} ${core} ${year - 1}`] : []),
+    `${maker} ${model}`,
+    `${maker} ${core}`,
+  ];
   const seen = new Set<string>();
-  const out: CommonsCandidateWithAngle[] = [];
+  const scored: (CommonsCandidateWithAngle & { score: number })[] = [];
   for (const q of queries) {
     for (const c of await searchCommons(q, 20, true)) {
       if (seen.has(c.url)) continue;
       seen.add(c.url);
       const t = c.title.toLowerCase();
-      if (!t.includes(core.toLowerCase().replace(/[^a-z0-9 ]/g, "")) && !t.includes(core.toLowerCase())) continue;
+      if (!t.includes(core.toLowerCase())) continue;
+      // Prefer photos dated to this model generation; drop clearly older generations of modern models.
+      const years = [...t.matchAll(/\b(19[5-9]\d|20[0-3]\d)\b/g)].map((m) => Number(m[1]));
+      let score = 0;
+      if (modern && years.length) {
+        const best = Math.max(...years);
+        if (best < year! - 5) continue;
+        score += best >= year! - 2 ? 3 : 1;
+      }
+      if (t.includes(model.toLowerCase())) score += 1;
       const angle = /interior|cockpit|dashboard|innen|inside/.test(t) ? "interior" : /rear|heck|back/.test(t) ? "rear-3q" : /side|profile|seite/.test(t) ? "side" : "front-3q";
-      out.push({ ...c, angle });
+      scored.push({ ...c, angle, score });
     }
-    if (out.filter((c) => c.angle !== "interior").length >= 2) break;
+    if (scored.filter((c) => c.angle !== "interior" && c.score >= 3).length >= 3) break;
   }
-  // Exterior front first, then other exterior angles, then at most one interior.
   const order = { "front-3q": 0, side: 1, "rear-3q": 2, interior: 3 } as const;
-  const exterior = out.filter((c) => c.angle !== "interior").sort((a, b) => order[a.angle!] - order[b.angle!]);
-  const interior = out.filter((c) => c.angle === "interior").slice(0, 1);
-  return [...exterior.slice(0, max - interior.length), ...interior];
+  const exterior = scored.filter((c) => c.angle !== "interior").sort((a, b) => b.score - a.score || order[a.angle!] - order[b.angle!]);
+  const interior = scored.filter((c) => c.angle === "interior").sort((a, b) => b.score - a.score).slice(0, 1);
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  return [...exterior.slice(0, max - interior.length), ...interior].map(({ score, ...c }) => c);
 }
 
 export async function searchCommons(query: string, limit = 12, allowInterior = false): Promise<CommonsCandidate[]> {
@@ -64,7 +78,7 @@ export async function searchCommons(query: string, limit = 12, allowInterior = f
     const license = normalizeLicense(strip(meta.LicenseShortName?.value ?? ""), meta.LicenseUrl?.value);
     if (!license) continue;
     if (info.width < 1000 || info.width < info.height) continue; // landscape, reasonably large
-    if (/logo|badge|emblem|engine|seat|wheel|crash|wreck|accident|toy|model car|lego|diecast/i.test(page.title)) continue;
+    if (/logo|badge|emblem|engine|seat|\bwheels?\b|crash|wreck|accident|\btoy\b|model car|lego|diecast|scale model|miniature/i.test(page.title)) continue;
     if (!allowInterior && /interior|dashboard|cockpit/i.test(page.title)) continue;
     out.push({
       url: info.thumburl ?? info.url,
