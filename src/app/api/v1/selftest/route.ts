@@ -52,5 +52,9 @@ export async function GET(req: Request) {
     }
   }
   const sf = await findVehicle3D("Toyota", "Hilux Revo Rocco", 2024);
+  if (sp.get("view")) {
+    const html = results.map((r) => `<figure style="display:inline-block;margin:8px;font:12px sans-serif;color:#ddd"><figcaption>${r.provider} · ${r.case} · ${r.ok ? `${r.ms} ms` : r.error}</figcaption>${r.thumb ? `<img src="data:image/jpeg;base64,${r.thumb}" width="320">` : ""}</figure>`).join("");
+    return new Response(`<!doctype html><body style="background:#101318">${html}</body>`, { headers: { "content-type": "text/html" } });
+  }
   return Response.json({ inputPhoto: Boolean(photo), seed, results, sketchfab: sf ? { name: sf.name, author: sf.author, license: sf.license } : null });
 }

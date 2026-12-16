@@ -92,7 +92,7 @@ export function createCloudflareSchnellProvider(accountId: string, token: string
         res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${model}`, {
           method: "POST",
           headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-          body: JSON.stringify({ prompt: `${req.prompt}\n${DEBRAND[0]}`.slice(0, 2048), steps: 6, seed: req.seed }),
+          body: JSON.stringify({ prompt: `${req.prompt}\n${DEBRAND[0]}`.slice(0, 2048), steps: 6 }),
           signal: AbortSignal.timeout(60_000),
         });
       } catch {
