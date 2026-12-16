@@ -78,7 +78,7 @@ export default async function VehiclePage({ params }: { params: Params }) {
           ) : spin ? (
             <MediaTabs
               photo={heroPhoto}
-              threeSixty={<SketchfabViewer model={spin} title={name} className="aspect-[16/9] w-full" autoLoad />}
+              threeSixty={<SketchfabViewer model={spin} title={name} className="aspect-[16/9] w-full" />}
             />
           ) : heroPhoto}
           <div className="flex flex-wrap items-center gap-2 text-xs text-mist">
