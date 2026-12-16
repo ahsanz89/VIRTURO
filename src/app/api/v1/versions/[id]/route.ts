@@ -1,0 +1,37 @@
+import { z } from "zod";
+import { fail, ok, requireUser, zodFail } from "@/lib/api/http";
+import { advanceVersion } from "@/lib/ai/generation";
+import { mapVersion, resolveAssets, type StoredAsset } from "@/lib/designs";
+
+type Ctx = { params: Promise<{ id: string }> };
+
+/** Poll a version. Advances the job with the provider when it is still running. */
+export async function GET(req: Request, ctx: Ctx) {
+  const r = await requireUser(req);
+  if ("error" in r) return r.error;
+  const { data: row } = await r.supabase.from("design_versions").select("*").eq("id", (await ctx.params).id).maybeSingle();
+  if (!row) return fail(404, "not_found", "Version not found.");
+  const current = row.owner_id === r.user.id ? await advanceVersion(r.supabase, row) : row;
+  const assets = await resolveAssets(r.supabase, (current.assets as StoredAsset[]) ?? []);
+  return ok(mapVersion(current, assets));
+}
+
+const Patch = z.object({ label: z.string().trim().min(1).max(80).optional(), selectedAssetId: z.string().max(120).optional() });
+
+export async function PATCH(req: Request, ctx: Ctx) {
+  const r = await requireUser(req);
+  if ("error" in r) return r.error;
+  const parsed = Patch.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return zodFail(parsed.error);
+  const id = (await ctx.params).id;
+  const update: Record<string, unknown> = {};
+  if (parsed.data.label) update.label = parsed.data.label;
+  if (parsed.data.selectedAssetId) update.selected_asset_id = parsed.data.selectedAssetId;
+  const { data, error } = await r.supabase.from("design_versions").update(update).eq("id", id).eq("owner_id", r.user.id).select("*").maybeSingle();
+  if (error || !data) return fail(404, "not_found", "Version not found.");
+  if (parsed.data.selectedAssetId) {
+    const chosen = ((data.assets as StoredAsset[]) ?? []).find((a) => a.id === parsed.data.selectedAssetId);
+    if (chosen) await r.supabase.from("design_projects").update({ cover_path: chosen.path ?? chosen.url }).eq("id", data.project_id);
+  }
+  return ok(mapVersion(data, await resolveAssets(r.supabase, (data.assets as StoredAsset[]) ?? [])));
+}

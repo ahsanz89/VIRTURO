@@ -1,26 +1,100 @@
 @import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/sora";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/*
+ * VIRTURO design tokens.
+ * Colours come from the brand brief; every component reads them through Tailwind's theme,
+ * so a future light theme or brand change is a token edit, not a redesign.
+ * Layout uses logical properties (ms/me/ps/pe/start/end) so RTL (Urdu, Arabic) flips without new CSS.
+ */
+@theme {
+  --color-midnight: #101318;
+  --color-graphite: #1c222b;
+  --color-graphite-2: #252c37;
+  --color-line: #2e3642;
+  --color-porcelain: #f4f5f6;
+  --color-titanium: #b9c1cb;
+  --color-mist: #8a94a3;
+  --color-champagne: #c5a46d;
+  --color-champagne-soft: #e2cfa6;
+  --color-signal: #6fb2ff;
+  --color-success: #5fc79a;
+  --color-warning: #e7b45a;
+  --color-danger: #ef6f6c;
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Sora Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  --radius-card: 1.25rem;
+  --shadow-lift: 0 24px 60px -24px rgb(0 0 0 / 0.65);
+
+  --animate-shimmer: shimmer 1.6s linear infinite;
+  --animate-rise: rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+
+  @keyframes shimmer {
+    from { background-position: -200% 0; }
+    to { background-position: 200% 0; }
+  }
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
   }
 }
 
+:root {
+  color-scheme: dark;
+}
+
+html {
+  background: var(--color-midnight);
+  color: var(--color-porcelain);
+  -webkit-font-smoothing: antialiased;
+}
+
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+}
+
+/* Urdu and Arabic need taller line boxes and a script-appropriate fallback. */
+html[lang="ur"] body,
+html[lang="ar"] body {
+  font-family: "Noto Nastaliq Urdu", "Noto Naskh Arabic", "Segoe UI", var(--font-sans);
+  line-height: 1.9;
+}
+
+::selection {
+  background: color-mix(in oklab, var(--color-champagne) 45%, transparent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-signal);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.skeleton {
+  background: linear-gradient(90deg, var(--color-graphite) 0%, var(--color-graphite-2) 50%, var(--color-graphite) 100%);
+  background-size: 200% 100%;
+  animation: var(--animate-shimmer);
+}
+
+.grain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.05;
+  background-image: radial-gradient(rgb(255 255 255 / 0.6) 1px, transparent 1px);
+  background-size: 3px 3px;
+}
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { scrollbar-width: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
